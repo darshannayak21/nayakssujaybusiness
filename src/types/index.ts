@@ -1,7 +1,7 @@
 export interface RoomEntry {
   slNo: number;
   roomNumber: string;
-  floor: 1 | 2 | 3;
+  floor: 1 | 2 | 3 | 4;
   ac?: 'AC' | 'Non AC';          // 'AC' (default) or 'Non AC'
   customerName: string;
   platform: string;     // 'Direct' | 'Agoda' | 'MMT' | etc. Default: 'Direct'
@@ -37,6 +37,10 @@ export interface RoomEntry {
   // Extra booking entry support (e.g. room booked twice in one day)
   isExtraEntry?: boolean;
   extraEntryIndex?: number;
+
+  // Custom empty row added for a specific date (editable room label, no fixed room)
+  isCustomRow?: boolean;
+  customRowId?: string;
 }
 
 export interface DaySheetTotals {

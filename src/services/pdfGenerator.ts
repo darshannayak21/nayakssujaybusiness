@@ -249,7 +249,9 @@ export function generateDailyPDF(sheet: DaySheet) {
     }
 
     const displaySlNo = r.isExtraEntry ? `${r.slNo}B` : String(r.slNo);
-    const displayRoomNumber = r.isExtraEntry ? `${r.roomNumber} (2nd)` : r.roomNumber;
+    const displayRoomNumber = r.isCustomRow
+      ? (r.roomNumber || '-')
+      : (r.isExtraEntry ? `${r.roomNumber} (2nd)` : r.roomNumber);
 
     return [
       { content: displaySlNo, styles: { halign: 'center' as const } },

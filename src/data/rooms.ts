@@ -81,20 +81,64 @@ export function createInitialRooms(): RoomEntry[] {
   return ROOM_DEFINITIONS.map(createEmptyRoomEntry);
 }
 
+export function createEmptyCustomRow(slNo: number): RoomEntry {
+  return {
+    slNo,
+    roomNumber: '',
+    floor: 4,
+    ac: 'AC',
+    customerName: '',
+    platform: 'Direct',
+    isAgoda: false,
+    roomRent: '',
+    advanceCash: '',
+    advanceOnline: '',
+    advanceCashDate: '',
+    advanceOnlineDate: '',
+    tBusinessCash: '',
+    tBusinessOnline: '',
+    gst5: '',
+    gstAuto: false,
+    balance: '',
+    refund: '',
+    total: '',
+    checkOut: '',
+    status: 'vacant',
+    notes: '',
+    checkInDate: '',
+    checkOutDate: '',
+    stayDays: 1,
+    stayType: 'checkin',
+    primaryStayDate: '',
+    stayPaidOnCheckIn: 0,
+    stayBalanceRemaining: 0,
+    isExtraEntry: false,
+    extraEntryIndex: 1,
+    isCustomRow: true,
+    customRowId: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  };
+}
+
 /**
  * Normalizes day sheet rooms so all 26 base rooms exist in canonical order,
  * with any extra entries (e.g. room booked twice in a day) neatly preserved directly
- * beneath their parent room.
+ * beneath their parent room, and any custom empty rows preserved at the bottom.
  */
 export function normalizeDaySheetRooms(parsedRooms: any[]): RoomEntry[] {
   if (!Array.isArray(parsedRooms) || parsedRooms.length === 0) {
     return createInitialRooms();
   }
 
-  // 1. Group parsed rooms by roomNumber
+  // 1. Group parsed standard rooms by roomNumber, separate custom rows
   const roomsByNumber = new Map<string, any[]>();
+  const customRows: any[] = [];
   parsedRooms.forEach(r => {
-    if (!r || !r.roomNumber) return;
+    if (!r) return;
+    if (r.isCustomRow) {
+      customRows.push(r);
+      return;
+    }
+    if (!r.roomNumber) return;
     const list = roomsByNumber.get(r.roomNumber) || [];
     list.push(r);
     roomsByNumber.set(r.roomNumber, list);
@@ -116,6 +160,7 @@ export function normalizeDaySheetRooms(parsedRooms: any[]): RoomEntry[] {
         ac: existingList[0].ac || 'AC',
         isExtraEntry: false,
         extraEntryIndex: 1,
+        isCustomRow: false,
       };
       result.push(base);
 
@@ -129,10 +174,27 @@ export function normalizeDaySheetRooms(parsedRooms: any[]): RoomEntry[] {
           ac: existingList[i].ac || 'AC',
           isExtraEntry: true,
           extraEntryIndex: i + 1,
+          isCustomRow: false,
         };
         result.push(extra);
       }
     }
+  });
+
+  // 3. Append custom rows added for this specific date
+  customRows.forEach((cr, idx) => {
+    const customEntry: RoomEntry = {
+      ...createEmptyCustomRow(ROOM_DEFINITIONS.length + 1 + idx),
+      ...cr,
+      slNo: ROOM_DEFINITIONS.length + 1 + idx,
+      roomNumber: typeof cr.roomNumber === 'string' ? cr.roomNumber : '',
+      floor: 4,
+      ac: cr.ac || 'AC',
+      isCustomRow: true,
+      isExtraEntry: false,
+      customRowId: cr.customRowId || `custom-${idx}-${Date.now()}`,
+    };
+    result.push(customEntry);
   });
 
   return result;
@@ -255,34 +317,24 @@ export function computeSheetTotals(rooms: RoomEntry[]): DaySheetTotals {
       (typeof r.tBusinessOnline === 'number' && r.tBusinessOnline > 0)
     );
 
-    const isCheckedOut = Boolean(
-      r.checkOut && r.checkOut.trim().length > 0 && r.checkOut.trim().toLowerCase() !== 'no'
-    );
-
-    if (isCheckedOut) {
-      r.status = 'checkout';
-    } else if (hasActiveEntry) {
+    if (hasActiveEntry) {
       r.status = 'occupied';
     } else {
       r.status = 'vacant';
     }
   });
 
-  // Distinct physical room occupancy determination (each physical room 101-303 counted once):
-  // 1. A physical room is 'occupied' if ANY entry for that room is currently active ('occupied').
-  // 2. Otherwise, it is 'checkout' if ANY entry for that room was checked out ('checkout').
-  // 3. Otherwise, it is 'vacant'.
-  const physicalRoomStatus = new Map<string, 'occupied' | 'checkout' | 'vacant'>();
+  // Distinct physical room occupancy determination (each physical room 101-303 counted once).
+  // Text in the checkOut column is treated as informational only and does not reduce room occupancy.
+  const physicalRoomStatus = new Map<string, 'occupied' | 'vacant'>();
   ROOM_DEFINITIONS.forEach(def => {
     physicalRoomStatus.set(def.roomNumber, 'vacant');
   });
 
   rooms.forEach(r => {
-    const current = physicalRoomStatus.get(r.roomNumber);
+    if (r.isCustomRow) return;
     if (r.status === 'occupied') {
       physicalRoomStatus.set(r.roomNumber, 'occupied');
-    } else if (r.status === 'checkout' && current !== 'occupied') {
-      physicalRoomStatus.set(r.roomNumber, 'checkout');
     }
   });
 
@@ -292,7 +344,6 @@ export function computeSheetTotals(rooms: RoomEntry[]): DaySheetTotals {
 
   physicalRoomStatus.forEach(status => {
     if (status === 'occupied') occupiedRooms++;
-    else if (status === 'checkout') checkedOutRooms++;
     else vacantRooms++;
   });
 

@@ -202,6 +202,7 @@ async function applyStayOversFromPrecedingDays(sheet: DaySheet): Promise<DayShee
 
     precedingSheets.forEach(priorSheet => {
       priorSheet.rooms.forEach(priorRoom => {
+        if (priorRoom.isCustomRow) return;
         if (
           priorRoom.stayDays &&
           priorRoom.stayDays > 1 &&
@@ -211,8 +212,8 @@ async function applyStayOversFromPrecedingDays(sheet: DaySheet): Promise<DayShee
           priorRoom.customerName?.trim()
         ) {
           if (targetDate > priorRoom.checkInDate && targetDate < priorRoom.checkOutDate) {
-            const currentRoom = sheet.rooms.find(r => r.roomNumber === priorRoom.roomNumber && !r.isExtraEntry) 
-                             || sheet.rooms.find(r => r.roomNumber === priorRoom.roomNumber);
+            const currentRoom = sheet.rooms.find(r => !r.isCustomRow && r.roomNumber === priorRoom.roomNumber && !r.isExtraEntry) 
+                             || sheet.rooms.find(r => !r.isCustomRow && r.roomNumber === priorRoom.roomNumber);
             if (currentRoom) {
               const isVacantOrMatching = !currentRoom.customerName || currentRoom.primaryStayDate === priorRoom.checkInDate || currentRoom.status === 'vacant';
               if (isVacantOrMatching) {
@@ -303,6 +304,7 @@ export async function syncMultiDayStays(sheet: DaySheet): Promise<void> {
   }>();
 
   sheet.rooms.forEach(r => {
+    if (r.isCustomRow) return;
     if (r.stayDays && r.stayDays > 1 && r.checkOutDate && r.customerName?.trim()) {
       if (r.stayType !== 'stayover') {
         const advCash = typeof r.advanceCash === 'number' ? r.advanceCash : 0;
@@ -375,8 +377,8 @@ export async function syncMultiDayStays(sheet: DaySheet): Promise<void> {
         if (!targetSheet) {
           targetSheet = createNewDaySheet(targetDate);
         }
-        const room = targetSheet.rooms.find(r => r.roomNumber === def.roomNumber && !r.isExtraEntry) 
-                  || targetSheet.rooms.find(r => r.roomNumber === def.roomNumber);
+        const room = targetSheet.rooms.find(r => !r.isCustomRow && r.roomNumber === def.roomNumber && !r.isExtraEntry) 
+                  || targetSheet.rooms.find(r => !r.isCustomRow && r.roomNumber === def.roomNumber);
         if (room) {
           if (!room.customerName || room.primaryStayDate === checkInDate || room.status === 'vacant') {
             room.customerName = stayInfo.customerName;
@@ -402,16 +404,16 @@ export async function syncMultiDayStays(sheet: DaySheet): Promise<void> {
       } else if (stayOverUpdateMap.has(def.roomNumber)) {
         const soInfo = stayOverUpdateMap.get(def.roomNumber)!;
         if (targetDate < soInfo.checkOutDate && targetSheet) {
-          const room = targetSheet.rooms.find(r => r.roomNumber === def.roomNumber && !r.isExtraEntry) 
-                    || targetSheet.rooms.find(r => r.roomNumber === def.roomNumber);
+          const room = targetSheet.rooms.find(r => !r.isCustomRow && r.roomNumber === def.roomNumber && !r.isExtraEntry) 
+                    || targetSheet.rooms.find(r => !r.isCustomRow && r.roomNumber === def.roomNumber);
           if (room && (room.primaryStayDate === soInfo.primaryStayDate || room.stayType === 'stayover')) {
             room.stayBalanceRemaining = soInfo.remainingAfterToday;
             hasChange = true;
           }
         }
       } else if (targetSheet && multiDayMap.has(def.roomNumber)) {
-        const room = targetSheet.rooms.find(r => r.roomNumber === def.roomNumber && !r.isExtraEntry) 
-                  || targetSheet.rooms.find(r => r.roomNumber === def.roomNumber);
+        const room = targetSheet.rooms.find(r => !r.isCustomRow && r.roomNumber === def.roomNumber && !r.isExtraEntry) 
+                  || targetSheet.rooms.find(r => !r.isCustomRow && r.roomNumber === def.roomNumber);
         if (room && room.primaryStayDate === checkInDate) {
           const empty = createEmptyRoomEntry(def);
           Object.assign(room, empty);
